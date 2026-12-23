@@ -1,0 +1,24 @@
+name: Snapcode checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run test:webview
+      - run: npm run package
+      - name: Check the oldest supported VS Code API
+        run: |
+          npm install --no-save --ignore-scripts @types/vscode@1.74.0
+          npm run check

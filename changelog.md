@@ -1,4 +1,16 @@
 # Changelog
+
+### 2.0.0 | Unreleased
+
+- Run **Snapcode: Capture Code** from the editor context menu and reuse one preview.
+- Update the preview from the current selection without overwriting the clipboard. Use the editor font and local syntax highlighting.
+- Fix overlapping characters in PNGs when a line wraps inside a highlighted token or a Chinese comment.
+- Preserve relative indentation across tabs, empty lines, and highlighted spans. Restore processed text and validated colors when reopening the preview.
+- Skip redundant document reads and highlighting, reuse repeated clipboard styles, and reduce allocations during indentation removal.
+- Export a transparent 2× PNG with binary messages and asynchronous writes. Handle oversized images, cancellations, and save failures.
+- Support VS Code 1.74 and later, including remote workspaces. Add a Simplified Chinese command and preview controls.
+- Replace the old embedded capture libraries and add automated extension and rendering tests.
+
 ### 1.1.0 | 2020-05-04
 
 - Remove settings, always have box shadow and transparent background

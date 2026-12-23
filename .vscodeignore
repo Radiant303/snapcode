@@ -1,3 +1,9 @@
-.vscode
-demo
-*.vsix
+**
+!dist/extension.js
+!dist/index.js
+!dist/highlight.LICENSE
+!icon.png
+!README.md
+!changelog.md
+!package.json
+!package.nls*.json

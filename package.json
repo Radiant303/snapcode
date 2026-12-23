@@ -1,11 +1,11 @@
 {
   "name": "snapcode",
   "displayName": "Snapcode",
-  "description": "📸  Snapcode for your code",
-  "version": "1.1.0",
+  "description": "Turn selected code into a syntax-highlighted PNG with a transparent background and a soft shadow.",
+  "version": "2.0.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/moyus/snapcode.git"
+    "url": "https://github.com/Radiant303/snapcode.git"
   },
   "publisher": "moyu",
   "keywords": [
@@ -25,23 +25,57 @@
     "Other"
   ],
   "engines": {
-    "vscode": "^1.32.0"
+    "vscode": "^1.74.0"
   },
   "activationEvents": [
-    "onCommand:snapcode.activate",
     "onWebviewPanel:snapcode"
   ],
-  "main": "./src/extension",
+  "main": "./dist/extension.js",
+  "browser": "./dist/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true },
+    "virtualWorkspaces": { "supported": true }
+  },
   "contributes": {
     "commands": [
       {
         "command": "snapcode.activate",
-        "title": "Snapcode 📸"
+        "title": "%snapcode.capture%",
+        "icon": "$(device-camera)"
       }
-    ]
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "snapcode.activate",
+          "when": "editorHasSelection",
+          "group": "9_cutcopypaste@5"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.js",
+    "check": "tsc -p jsconfig.json --noEmit",
+    "test": "npm run build && node --test test/*.test.js",
+    "test:webview": "npm run build && node --test test/webview.browser.js",
+    "test:vscode": "npm run build && node test/vscode/run.js",
+    "benchmark": "npm run build && node test/benchmark.js",
+    "vscode:prepublish": "npm run check && npm run build",
+    "package": "vsce package --no-dependencies --skip-license"
+  },
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "^11.0.22"
+    }
   },
   "devDependencies": {
-    "@types/node": "^11.12.0",
-    "@types/vscode": "^1.32.0"
+    "@types/node": "^22.20.8",
+    "@types/vscode": "^1.74.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "highlight.js": "^11.13.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2"
   }
 }
