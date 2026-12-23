@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Launch Snapcode",
+      "name": "Launch Snapcode Pro",
       "type": "extensionHost",
       "request": "launch",
       "runtimeExecutable": "${execPath}",

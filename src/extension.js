@@ -47,7 +47,7 @@ function activate(context) {
         if (!delivered && snapshot === last) last = undefined
       } catch (error) {
         if (snapshot === last) last = undefined
-        if (!disposed) console.error('Snapcode webview message failed', error)
+        if (!disposed) console.error('Snapcode Pro webview message failed', error)
       }
     }
 
@@ -85,7 +85,7 @@ function activate(context) {
         await context.workspaceState.update(LAST_URI, uri.toString())
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error)
-        void vscode.window.showErrorMessage((chinese ? 'Snapcode 无法保存 PNG。' : 'Snapcode could not save the PNG. ') + detail)
+        void vscode.window.showErrorMessage((chinese ? 'Snapcode Pro 无法保存 PNG。' : 'Snapcode Pro could not save the PNG. ') + detail)
       } finally {
         saving = false
         await send({ type: 'saveFinished' })
@@ -148,7 +148,7 @@ function activate(context) {
       if (current) {
         current.panel.reveal(undefined, preserveFocus)
       } else {
-        const panel = vscode.window.createWebviewPanel(VIEW_TYPE, 'Snapcode',
+        const panel = vscode.window.createWebviewPanel(VIEW_TYPE, 'Snapcode Pro',
           { viewColumn: vscode.ViewColumn.Beside, preserveFocus }, options)
         current = attach(panel)
       }

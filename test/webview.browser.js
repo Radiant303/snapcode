@@ -23,13 +23,13 @@ test('webview loads, highlights, restores, and exports a transparent 2× PNG', a
   }, { text, html })
 
   assert.equal(page.url(), origin + '/')
-  assert.equal(await page.title(), 'Snapcode')
+  assert.equal(await page.title(), 'Snapcode Pro')
   assert.deepEqual(errors, [])
   assert.equal(await page.evaluate(() => window.lastMessage.type), 'ready')
   const button = page.getByRole('button', { name: 'Save PNG' })
   const code = page.locator('#code')
   assert.ok(await button.isDisabled())
-  assert.match(await code.textContent(), /Snapcode/)
+  assert.match(await code.textContent(), /Snapcode Pro/)
 
   const source = [
     'export function greet(name: string) {',

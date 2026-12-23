@@ -1,23 +1,23 @@
-# Snapcode
+# Snapcode Pro
 
-Turn selected code into a PNG with rounded corners, a soft shadow, and a transparent margin. Snapcode runs locally and leaves the clipboard alone when you change the selection.
+Turn selected code into a PNG with rounded corners, a soft shadow, and a transparent margin. Snapcode Pro runs locally and leaves the clipboard alone when you change the selection.
 
-![A JavaScript snippet exported by Snapcode](./demo/code.png)
+![A JavaScript snippet exported by Snapcode Pro](./demo/code.png)
 
 ## Capture code
 
-1. Select code in VS Code 1.74 or later. Right-click the selection and choose **Snapcode: Capture Code**. You can also run the command from the Command Palette.
+1. Select code in VS Code 1.74 or later. Right-click the selection and choose **Snapcode Pro: Capture Code**. You can also run the command from the Command Palette.
 2. Drag the editor divider to adjust wrapping. The preview shows the actual output dimensions. Selecting different code updates the same preview.
 3. Choose **Save PNG** and pick a file. The image is rendered at twice the preview resolution. The checkerboard and controls stay out of the PNG.
 
-中文界面中，选中代码后右键选择 **Snapcode: 代码截图**，调整预览宽度，再点 **保存 PNG**。也可以直接在预览中粘贴代码。
+中文界面中，选中代码后右键选择 **Snapcode Pro: 代码截图**，调整预览宽度，再点 **保存 PNG**。也可以直接在预览中粘贴代码。
 
 ## Colors and layout
 
 - The preview uses your editor font and background. Automatic highlighting uses bundled [Highlight.js](https://highlightjs.org/) grammars and light or dark colors. Exact token colors can differ from your editor.
-- To use VS Code's own colors, enable **Editor: Copy With Syntax Highlighting**, copy the selection and paste it into the preview. Snapcode keeps supported colors and emphasis when the clipboard markup matches the text. Plain text also works.
+- To use VS Code's own colors, enable **Editor: Copy With Syntax Highlighting**, copy the selection and paste it into the preview. Snapcode Pro keeps supported colors and emphasis when the clipboard markup matches the text. Plain text also works.
 - Common indentation is removed using the editor's tab width. The primary selection is used when you have multiple cursors.
-- Snapcode remembers the preview through VS Code's webview state and the last save location for each workspace. Close the preview to stop tracking selections.
+- Snapcode Pro remembers the preview through VS Code's webview state and the last save location for each workspace. Close the preview to stop tracking selections.
 - The preview accepts up to 65,536 UTF-16 code units. Automatic highlighting falls back to plain text above 32,768 units or for unknown languages. The PNG is limited to 16,384 pixels per side and 16,777,216 pixels total.
 
 ## Development

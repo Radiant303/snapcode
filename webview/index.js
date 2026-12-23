@@ -166,5 +166,5 @@ window.addEventListener('message', ({ data }) => {
 
 new ResizeObserver(updateSize).observe(capture)
 restore(vscode.getState(), true)
-if (!hasCode) render({ text: 'console.log("Hello, Snapcode!")', language: 'javascript' }, 'example')
+if (!hasCode) render({ text: 'console.log("Hello, Snapcode Pro!")', language: 'javascript' }, 'example')
 vscode.postMessage({ type: 'ready', restored: hasCode })

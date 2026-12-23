@@ -2,6 +2,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const { setTimeout: delay } = require('node:timers/promises')
 const vscode = require('vscode')
+const { publisher, name, displayName } = require('../../package.json')
 
 function previews() {
   return vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab =>
@@ -12,7 +13,7 @@ function previews() {
 async function waitForCount(count) {
   const deadline = Date.now() + 5000
   while (previews().length !== count && Date.now() < deadline) await delay(50)
-  assert.equal(previews().length, count, `Expected ${count} Snapcode tabs`)
+  assert.equal(previews().length, count, `Expected ${count} ${displayName} tabs`)
   return previews()[0]
 }
 
@@ -24,7 +25,7 @@ async function smokeTest() {
 
   const capture = () => vscode.commands.executeCommand('snapcode.activate')
   await capture()
-  assert.ok(vscode.extensions.getExtension('moyu.snapcode')?.isActive)
+  assert.ok(vscode.extensions.getExtension(`${publisher}.${name}`)?.isActive)
   const first = await waitForCount(1)
 
   await capture()
@@ -43,7 +44,7 @@ async function smokeTest() {
 exports.run = async () => {
   try {
     await smokeTest()
-    fs.writeFileSync(process.env.SNAPCODE_RESULT, `PASS Snapcode on VS Code ${vscode.version}`)
+    fs.writeFileSync(process.env.SNAPCODE_RESULT, `PASS ${displayName} on VS Code ${vscode.version}`)
   } catch (error) {
     fs.writeFileSync(process.env.SNAPCODE_RESULT, error.stack || String(error))
     throw error

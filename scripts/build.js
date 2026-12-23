@@ -1,7 +1,20 @@
 'use strict'
 
-const { copyFileSync } = require('node:fs')
+const { copyFileSync, readFileSync } = require('node:fs')
 const { buildSync } = require('esbuild')
+const { icon } = require('../package.json')
+
+// vsce can package oversized icons that Marketplace rejects on upload.
+const png = readFileSync(icon)
+if (png.length < 33 || png.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
+    png.toString('ascii', 12, 16) !== 'IHDR') {
+  throw new Error(`Expected a PNG icon at ${icon}`)
+}
+const width = png.readUInt32BE(16)
+const height = png.readUInt32BE(20)
+if (width > 1024 || height > 1024) {
+  throw new Error(`${icon} is ${width}×${height}. Marketplace icons must fit within 1024×1024 pixels.`)
+}
 
 // The extension host only provides the vscode module in a browser worker.
 buildSync({

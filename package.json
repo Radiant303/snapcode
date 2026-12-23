@@ -1,13 +1,13 @@
 {
-  "name": "snapcode",
-  "displayName": "Snapcode",
+  "name": "snapcode-pro",
+  "displayName": "Snapcode Pro",
   "description": "Turn selected code into a syntax-highlighted PNG with a transparent background and a soft shadow.",
   "version": "2.0.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/Radiant303/snapcode.git"
   },
-  "publisher": "moyu",
+  "publisher": "Guoli",
   "keywords": [
     "snapcode",
     "polacode",
@@ -20,7 +20,7 @@
     "color": "#fbfbfb",
     "theme": "light"
   },
-  "icon": "icon.png",
+  "icon": "icon-pro.png",
   "categories": [
     "Other"
   ],

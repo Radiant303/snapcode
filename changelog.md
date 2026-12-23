@@ -2,7 +2,8 @@
 
 ### 2.0.0 | Unreleased
 
-- Run **Snapcode: Capture Code** from the editor context menu and reuse one preview.
+- Introduce Snapcode Pro with a new extension ID and aperture icon.
+- Run **Snapcode Pro: Capture Code** from the editor context menu and reuse one preview.
 - Update the preview from the current selection without overwriting the clipboard. Use the editor font and local syntax highlighting.
 - Fix overlapping characters in PNGs when a line wraps inside a highlighted token or a Chinese comment.
 - Preserve relative indentation across tabs, empty lines, and highlighted spans. Restore processed text and validated colors when reopening the preview.
