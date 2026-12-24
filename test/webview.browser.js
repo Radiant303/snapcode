@@ -74,10 +74,29 @@ test('webview loads, highlights, restores, and exports a transparent 2× PNG', a
   assert.deepEqual(png.red, [255, 95, 90, 255])
   assert.deepEqual(png.background, [40, 44, 52, 255])
   assert.ok(png.hasText)
-  assert.equal(await page.locator('#size').textContent(), png.width + ' × ' + png.height + ' px')
+  const dimensions = page.locator('#size')
+  assert.equal(await dimensions.textContent(), png.width / 2 + 'x' + png.height / 2)
+  assert.equal(await dimensions.getAttribute('title'), 'PNG ' + png.width + ' × ' + png.height + ' px')
+  const mat = page.locator('main')
+  assert.match(await mat.evaluate(node => getComputedStyle(node).backgroundImage), /repeating-conic-gradient/)
+  assert.equal(await code.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)')
+  const frame = await mat.boundingBox()
+  const label = await dimensions.boundingBox()
+  const shutter = await button.boundingBox()
+  assert.equal(frame.y, 32)
+  assert.equal(label.x, frame.x + 8)
+  assert.equal(label.y + label.height, frame.y + frame.height - 8)
+  assert.equal(shutter.width, 64)
+  assert.equal(shutter.height, 64)
+  assert.equal(shutter.y, frame.y + frame.height + 40)
+  assert.equal(shutter.x + shutter.width / 2, frame.x + frame.width / 2)
   if (screenshotDir) fs.writeFileSync(path.join(screenshotDir, 'capture.png'), Buffer.from(png.data.split(',')[1], 'base64'))
-  await send({ type: 'saveFinished' })
+  await send({ type: 'saveFinished', savedPath: '/Pictures/代码.png' })
   assert.ok(await button.isEnabled())
+  assert.equal(await page.locator('#status').textContent(), 'Saved to /Pictures/代码.png')
+  await send({ type: 'selection', text: 'let x', language: 'typescript' })
+  assert.doesNotMatch(await page.locator('#status').textContent(), /代码.png/)
+  await send({ type: 'selection', text: source, language: 'typescript', tabSize: 4 })
 
   await page.reload()
   assert.equal(await code.textContent(), source)
@@ -90,6 +109,17 @@ test('webview loads, highlights, restores, and exports a transparent 2× PNG', a
   assert.equal(await code.locator('span').count(), 0)
   assert.equal(await page.locator('#snippet').evaluate(n => n.style.tabSize), '8')
   assert.equal(await page.evaluate(() => window.stateWrites), 1)
+  const typography = { fontFamily: "'JetBrains Mono'", fontSize: 15, lineHeight: 24, letterSpacing: 0.5 }
+  await send({ type: 'typography', typography })
+  const style = await code.evaluate(node => {
+    const { fontFamily, fontSize, lineHeight, letterSpacing } = getComputedStyle(node)
+    return { fontFamily, fontSize, lineHeight, letterSpacing }
+  })
+  assert.match(style.fontFamily, /JetBrains Mono/)
+  assert.equal(style.fontSize, '15px')
+  assert.equal(style.lineHeight, '24px')
+  assert.equal(style.letterSpacing, '0.5px')
+  await send({ type: 'typography', typography: {} })
   await checkMixedText(page, send, button)
   await send({ type: 'selection', text: source, language: 'typescript' })
   await page.setViewportSize({ width: 340, height: 520 })
@@ -98,7 +128,7 @@ test('webview loads, highlights, restores, and exports a transparent 2× PNG', a
     const vars = { 'editor-background': '#fff', 'editor-foreground': '#151515', foreground: '#333', 'panel-border': '#ddd' }
     for (const [key, value] of Object.entries(vars)) document.body.style.setProperty('--vscode-' + key, value)
   })
-  await page.waitForFunction(() => document.getElementById('size').textContent.startsWith('680 ×'))
+  await page.waitForFunction(() => document.getElementById('size').textContent.startsWith('300x'))
   assert.ok(await code.evaluate(node => node.parentElement.scrollWidth <= node.parentElement.clientWidth))
   if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, 'narrow.png'), scale: 'css' })
 
@@ -111,6 +141,7 @@ test('webview loads, highlights, restores, and exports a transparent 2× PNG', a
   await page.reload()
   assert.equal(await code.textContent(), 'a\n\n  b')
   assert.equal(await page.locator('#snippet').evaluate(n => n.style.backgroundColor), 'rgb(18, 52, 86)')
+  assert.equal(await code.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)')
   await paste('中\tX', '<div><div><span style="color:#f00">中  X</span></div></div>')
   assert.equal(await code.textContent(), '中\tX')
   assert.equal(await code.locator('span').count(), 1)
@@ -164,7 +195,8 @@ test('webview loads, highlights, restores, and exports a transparent 2× PNG', a
   }))
   await page.reload()
   assert.ok(await page.getByRole('button', { name: '保存 PNG' }).isEnabled())
-  assert.match(await page.locator('#status').textContent(), /选中代码/)
+  assert.equal(await page.locator('#status').textContent(), '')
+  assert.equal(await page.locator('#save').getAttribute('title'), '保存 PNG')
   assert.deepEqual(errors, [])
 })
 
@@ -173,8 +205,16 @@ test('webview loads, highlights, restores, and exports a transparent 2× PNG', a
 async function checkMixedText(page, send, button) {
   const text = '//[707] 设计链表\nclass LinkNode { // 结点\n    val: number;\n    next: LinkNode | null;\n}'
   await send({ type: 'selection', language: 'typescript', text })
-  await page.evaluate(() => document.body.style.setProperty('--vscode-editor-font-size', '18px'))
+  await page.evaluate(() => {
+    document.body.dataset.vscodeThemeId = 'Dark 2026'
+    document.body.style.setProperty('--vscode-editor-font-size', '18px')
+  })
+  assert.equal(await page.locator('.hljs-comment').first().evaluate(n => getComputedStyle(n).color), 'rgb(139, 148, 158)')
+  assert.equal(await page.locator('.hljs-keyword').first().evaluate(n => getComputedStyle(n).color), 'rgb(255, 123, 114)')
   for (const width of [270, 340, 520]) {
+    if (width === 520) {
+      await send({ type: 'typography', typography: { fontFamily: 'JetBrains Mono', fontSize: 15, lineHeight: 24 } })
+    }
     await page.setViewportSize({ width, height: 700 })
     const preview = await page.locator('#capture').screenshot()
     await page.evaluate(() => { window.lastMessage = {} })
@@ -218,6 +258,7 @@ async function checkMixedText(page, send, button) {
       }
       return {
         ink, difference: changed / ink, preview: [before.width, before.height],
+        redKeyword: b.some((v, i) => i % 4 === 0 && v === 255 && b[i + 1] === 123 && b[i + 2] === 114),
         size: [after.width, after.height], data: canvas.toDataURL()
       }
     }, preview.toString('base64'))
@@ -226,10 +267,15 @@ async function checkMixedText(page, send, button) {
       fs.writeFileSync(path.join(screenshotDir, 'mixed-' + width + '.png'), Buffer.from(result.data.split(',')[1], 'base64'))
     }
     assert.deepEqual(result.size, result.preview)
+    assert.ok(result.redKeyword, 'the exported PNG must also use the editor theme')
     console.log(width + 'px text pixels outside 1px tolerance ' + (result.difference * 100).toFixed(2) + '%')
     assert.ok(result.ink > 1000)
     assert.ok(result.difference < 0.005, width + 'px text pixel difference ' + result.difference)
     await send({ type: 'saveFinished' })
   }
-  await page.evaluate(() => document.body.style.setProperty('--vscode-editor-font-size', '15px'))
+  await send({ type: 'typography', typography: {} })
+  await page.evaluate(() => {
+    delete document.body.dataset.vscodeThemeId
+    document.body.style.setProperty('--vscode-editor-font-size', '15px')
+  })
 }

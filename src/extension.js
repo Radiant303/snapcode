@@ -2,21 +2,20 @@
 
 const vscode = require('vscode')
 const { selectionMessage, pngBytes } = require('./snippet')
+const { saveImage } = require('./save')
+const { editorTypography } = require('./typography')
 const template = require('../webview/index.html')
 
 const VIEW_TYPE = 'snapcode'
-const LAST_URI = 'snapcode.lastImageUri'
 
-/** @param {vscode.ExtensionContext} context */
-function activate(context) {
+/**
+ * @param {vscode.ExtensionContext} context
+ * @param {typeof vscode.workspace.fs.writeFile} [writeFile]
+ */
+function activate(context, writeFile = (uri, bytes) => vscode.workspace.fs.writeFile(uri, bytes)) {
   const assets = vscode.Uri.joinPath(context.extensionUri, 'dist')
   const chinese = /^zh(-cn|-hans)?$/i.test(vscode.env.language)
   const options = { enableScripts: true, localResourceRoots: [assets] }
-  const source = vscode.window.activeTextEditor?.document.uri
-  const folder = vscode.workspace.workspaceFolders?.[0]?.uri
-  const defaultImage = source && ['file', 'vscode-remote'].includes(source.scheme)
-    ? vscode.Uri.joinPath(source, '..', 'code.png')
-    : folder && vscode.Uri.joinPath(folder, 'code.png')
   /** @type {ReturnType<typeof attach> | undefined} */
   let current
 
@@ -31,6 +30,14 @@ function activate(context) {
     let ready = false
     let disposed = false
     let saving = false
+    let source = vscode.window.activeTextEditor?.document.uri
+    let languageId = vscode.window.activeTextEditor?.document.languageId
+    const state = initial && 'state' in initial ? initial.state : undefined
+    if (state && typeof state === 'object' && 'language' in state && typeof state.language === 'string') {
+      languageId = state.language
+    }
+    /** @type {ReturnType<typeof editorTypography>} */
+    let typography
     /** @type {{document: WeakRef<vscode.TextDocument>, version: number, selection: vscode.Selection,
      * language: string, tabSize: string | number | undefined} | undefined} */
     let last
@@ -51,6 +58,15 @@ function activate(context) {
       }
     }
 
+    // Keep the source scope even while the webview has focus. Read the
+    // settings on delivery so a hidden panel never replays stale metrics.
+    /** @param {typeof initial} [message] */
+    function sendPreview(message) {
+      const scope = languageId ? { uri: source, languageId } : source
+      typography ??= editorTypography(vscode.workspace.getConfiguration('editor', scope))
+      if (message || typography) return send({ ...(message || { type: 'typography' }), typography })
+    }
+
     /** @param {vscode.TextEditor | undefined} editor */
     function update(editor) {
       clearTimeout(timer)
@@ -61,34 +77,32 @@ function activate(context) {
       // Deduplicate before reading any source text. Never retain a closed document.
       if (last && last.document.deref() === document && last.version === version &&
           selection.isEqual(last.selection) && last.language === language && last.tabSize === tabSize) return
+      if (source !== document.uri || languageId !== language) typography = undefined
+      source = document.uri
+      languageId = language
       last = { document: new WeakRef(document), version, selection, language, tabSize }
       const message = selectionMessage(editor)
-      if (ready && panel.visible) void send(message)
+      if (ready && panel.visible) void sendPreview(message)
       else pending = message
     }
 
     async function save(buffer) {
       if (saving) return
       saving = true
+      let savedPath
       try {
         const bytes = pngBytes(buffer)
         if (!bytes) throw new Error('Invalid or oversized PNG.')
-        const previous = context.workspaceState.get(LAST_URI)
-        const defaultUri = typeof previous === 'string' ? vscode.Uri.parse(previous) : defaultImage
-        const uri = await vscode.window.showSaveDialog({
-          defaultUri,
-          filters: { 'PNG image': ['png'] },
-          saveLabel: chinese ? '保存 PNG' : 'Save PNG'
+        const uri = await saveImage(bytes, {
+          state: context.workspaceState, source, chinese, writeFile, isClosed: () => disposed
         })
-        if (!uri || disposed) return
-        await vscode.workspace.fs.writeFile(uri, bytes)
-        await context.workspaceState.update(LAST_URI, uri.toString())
+        if (uri) savedPath = uri.scheme === 'file' ? uri.fsPath : uri.toString()
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error)
         void vscode.window.showErrorMessage((chinese ? 'Snapcode Pro 无法保存 PNG。' : 'Snapcode Pro could not save the PNG. ') + detail)
       } finally {
         saving = false
-        await send({ type: 'saveFinished' })
+        await send({ type: 'saveFinished', savedPath })
       }
     }
 
@@ -100,10 +114,7 @@ function activate(context) {
             ready = true
             const initialMessage = pending
             pending = undefined
-            if (initialMessage && !(initialMessage.type === 'restore' && message.restored)) {
-              return send(initialMessage)
-            }
-            break
+            return sendPreview(initialMessage?.type === 'restore' && message.restored ? undefined : initialMessage)
           }
           case 'paste':
             last = undefined
@@ -119,6 +130,11 @@ function activate(context) {
           ready = false
           clearTimeout(timer)
         }
+      }),
+      vscode.workspace.onDidChangeConfiguration(event => {
+        if (!event.affectsConfiguration('editor')) return
+        typography = undefined
+        if (ready && panel.visible) void sendPreview()
       }),
       vscode.window.onDidChangeTextEditorSelection(({ textEditor }) => {
         if (!panel.visible || textEditor !== vscode.window.activeTextEditor) return

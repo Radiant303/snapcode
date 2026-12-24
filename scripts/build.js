@@ -16,16 +16,17 @@ if (width > 1024 || height > 1024) {
   throw new Error(`${icon} is ${width}×${height}. Marketplace icons must fit within 1024×1024 pixels.`)
 }
 
-// The extension host only provides the vscode module in a browser worker.
+// Keep Node filesystem imports out of the web extension entry point.
 buildSync({
-  entryPoints: ['src/extension.js'],
+  entryPoints: ['src/extension.js', 'src/desktop.js'],
   external: ['vscode'],
+  platform: 'node',
   format: 'cjs',
   loader: { '.html': 'text' },
   bundle: true,
   target: 'es2021',
   sourcemap: true,
-  outfile: 'dist/extension.js'
+  outdir: 'dist'
 })
 buildSync({
   entryPoints: ['webview/index.js'],

@@ -16,11 +16,12 @@ function snapshot(node, width, height) {
   const snippet = clone.querySelector('#snippet')
   const computed = getComputedStyle(node.querySelector('#snippet'))
   for (const key of ['backgroundColor', 'color', 'fontFamily', 'fontSize', 'fontWeight',
-    'fontFeatureSettings', 'lineHeight', 'tabSize']) {
+    'fontFeatureSettings', 'lineHeight', 'letterSpacing', 'tabSize']) {
     snippet.style[key] = computed[key]
   }
   const wrapper = document.createElement('div')
   wrapper.className = document.body.className
+  if (document.body.dataset.vscodeThemeId) wrapper.dataset.vscodeThemeId = document.body.dataset.vscodeThemeId
   wrapper.lang = document.documentElement.lang
   const style = document.createElement('style')
   style.textContent = styles

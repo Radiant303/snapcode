@@ -20,9 +20,9 @@ const status = /** @type {HTMLElement} */ (document.getElementById('status'))
 const save = /** @type {HTMLButtonElement} */ (document.getElementById('save'))
 const chinese = document.documentElement.lang === 'zh-CN'
 if (chinese) {
-  const label = document.getElementById('save-label')
-  if (label) label.textContent = '保存 PNG'
-  size.setAttribute('aria-label', 'PNG 尺寸')
+  save.title = '保存 PNG'
+  save.setAttribute('aria-label', save.title)
+  size.setAttribute('aria-label', '预览尺寸')
 }
 
 hljs.registerAliases(['javascriptreact'], { languageName: 'javascript' })
@@ -35,15 +35,26 @@ let tabSize = 4
 let busy = false
 let hasCode = false
 let error = ''
+let saved = ''
 /** @type {{text: string, language?: string} | undefined} */
 let lastPlain
 
 // Keep generic monospace after the explicit CJK fallbacks, including when
 // the editor's configured font stack already ends in monospace.
+let editorFont = ''
 function syncFont() {
-  const configured = getComputedStyle(document.body).getPropertyValue('--vscode-editor-font-family')
+  const configured = editorFont || getComputedStyle(document.body).getPropertyValue('--vscode-editor-font-family')
   const families = configured.trim().replace(/(?:^|,\s*)monospace$/i, '')
   snippet.style.setProperty('--editor-font', families)
+}
+
+function applyTypography({ fontFamily, fontSize, fontWeight, lineHeight, letterSpacing }) {
+  editorFont = fontFamily || ''
+  syncFont()
+  snippet.style.fontSize = fontSize ? fontSize + 'px' : ''
+  snippet.style.fontWeight = fontWeight || ''
+  snippet.style.lineHeight = lineHeight ? lineHeight + 'px' : ''
+  snippet.style.letterSpacing = Number.isFinite(letterSpacing) ? letterSpacing + 'px' : ''
 }
 
 const fonts = new MutationObserver(syncFont)
@@ -54,15 +65,17 @@ syncFont()
 
 function updateSize() {
   const { width, height, valid } = dimensions(capture)
-  const label = width + ' × ' + height + ' px'
-  if (size.textContent !== label) size.textContent = label
+  const label = width / 2 + 'x' + height / 2
+  if (size.textContent !== label) {
+    size.textContent = label
+    size.title = 'PNG ' + width + ' × ' + height + ' px'
+  }
   const disabled = busy || !valid || !hasCode
   if (save.disabled !== disabled) save.disabled = disabled
   const warning = error || (!valid && (chinese ? '图片过大，请减少选中行数或调整预览宽度。'
     : 'Image too large. Select fewer lines or resize the preview.'))
   status.classList.toggle('error', !!warning)
-  const hint = chinese ? '在编辑器中选中代码，或在这里粘贴代码。' : 'Select code in the editor or paste it here.'
-  const message = warning || (busy ? (chinese ? '正在保存…' : 'Saving…') : hint)
+  const message = warning || (busy ? (chinese ? '正在保存…' : 'Saving…') : saved)
   if (status.textContent !== message) status.textContent = message
 }
 
@@ -73,6 +86,7 @@ function warn(message) {
 
 function clearPreview(message) {
   hasCode = false
+  saved = ''
   lastPlain = undefined
   code.replaceChildren()
   vscode.setState(null)
@@ -94,6 +108,7 @@ function render(state, source = 'new') {
   // Different editor ranges may produce the same text after removing indentation.
   if (hasCode && !error && !colors && lastPlain?.text === text &&
       lastPlain.language === language && tabSize === nextTabSize) return
+  saved = ''
   error = ''
   tabSize = nextTabSize
   snippet.style.tabSize = String(tabSize)
@@ -135,6 +150,7 @@ save.addEventListener('click', async () => {
   if (save.disabled) return
   busy = true
   error = ''
+  saved = ''
   updateSize()
   try {
     const buffer = await capturePng(capture)
@@ -147,6 +163,7 @@ save.addEventListener('click', async () => {
 })
 
 window.addEventListener('message', ({ data }) => {
+  if (data?.typography) applyTypography(data.typography)
   switch (data?.type) {
     case 'selection':
       render({ ...data, text: dedent(data.text, data.tabSize, data.prefix) })
@@ -159,6 +176,7 @@ window.addEventListener('message', ({ data }) => {
       break
     case 'saveFinished':
       busy = false
+      saved = data.savedPath ? (chinese ? '已保存到 ' : 'Saved to ') + data.savedPath : ''
       updateSize()
       break
   }

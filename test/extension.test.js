@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
+const { posix } = require('node:path')
 const test = require('node:test')
 const vm = require('node:vm')
 const { fitsCanvas, pngBytes, selectionMessage, MAX_CHARS } = require('../src/snippet')
@@ -44,6 +45,14 @@ function event() {
   return subscribe
 }
 
+function uri(value) {
+  const url = new URL(value)
+  return {
+    scheme: url.protocol.slice(0, -1), path: url.pathname, fsPath: decodeURIComponent(url.pathname),
+    toString: () => url.href
+  }
+}
+
 // Exercise the packaged entry point against just the VS Code interfaces it uses.
 function fixture(t) {
   const selection = event()
@@ -73,6 +82,7 @@ function fixture(t) {
     },
     options: { tabSize: 2 },
     document: {
+      uri: uri('file:///project/example.ts'),
       version: 1,
       languageId: 'typescript',
       offsetAt: pos => pos.line * 10 + pos.character,
@@ -84,16 +94,34 @@ function fixture(t) {
   let created = 0
   const vscode = {
     env: { language: 'zh-cn' },
-    Uri: { joinPath: (...parts) => parts.join('/'), parse: uri => uri },
+    Uri: {
+      parse: uri,
+      joinPath(base, ...parts) {
+        if (typeof base === 'string') return [base, ...parts].join('/')
+        const url = new URL(base)
+        url.pathname = posix.join(url.pathname, ...parts)
+        return uri(url)
+      }
+    },
     ViewColumn: { Beside: -2 },
     commands: { registerCommand(id, handler) { assert.equal(id, 'snapcode.activate'); capture = handler } },
-    workspace: { fs: { writeFile: async (uri, bytes) => writes.push({ uri, bytes }) } },
+    workspace: {
+      getConfiguration: () => ({ get: () => undefined }),
+      onDidChangeConfiguration: event(),
+      fs: {
+        async stat(target) {
+          if (writes.some(entry => entry.uri.toString() === target.toString())) return {}
+          throw new Error('Not found')
+        },
+        writeFile: async (uri, bytes) => writes.push({ uri, bytes })
+      }
+    },
     window: {
       activeTextEditor: editor,
       createWebviewPanel() { created++; return panel },
       onDidChangeTextEditorSelection: selection,
       registerWebviewPanelSerializer(id, serializer) { this.serializer = serializer },
-      showErrorMessage: error => errors.push(error),
+      showErrorMessage(message, options) { errors.push(message + (options?.detail || '')) },
       showSaveDialog: async () => undefined
     }
   }
@@ -108,7 +136,7 @@ function fixture(t) {
   }
   module.exports.activate(context)
   t.after(() => context.subscriptions.at(-1).dispose())
-  return { capture, created: () => created, panel, sent, selection, receive, writes, errors, vscode, editor }
+  return { capture, created: () => created, panel, sent, selection, receive, writes, errors, vscode, editor, context, state }
 }
 
 test('commands reuse a panel, wait for readiness, and dispose selection listeners', async t => {
@@ -151,6 +179,29 @@ test('dragging reads only the final selection and manual paste cancels a pending
   await app.receive.fire({ type: 'paste' })
   await new Promise(resolve => setTimeout(resolve, 150))
   assert.equal(reads, 1)
+})
+
+test('preview tracks source typography without re-reading or recoloring the selection', async t => {
+  const app = fixture(t)
+  const editorSettings = { fontSize: 15, lineHeight: 1.6 }
+  app.vscode.workspace.getConfiguration = (section, scope) => {
+    assert.equal(section, 'editor')
+    assert.equal(scope.uri, app.editor.document.uri)
+    assert.equal(scope.languageId, 'typescript')
+    return { get: key => editorSettings[key] }
+  }
+  app.capture()
+  await app.receive.fire({ type: 'ready' })
+  assert.equal(app.sent[0].typography.lineHeight, 24)
+  app.vscode.window.activeTextEditor = undefined
+  app.editor.document.getText = () => assert.fail('unexpected selection read')
+  editorSettings.lineHeight = 26
+  await app.vscode.workspace.onDidChangeConfiguration.fire({ affectsConfiguration: key => key === 'editor' })
+  assert.equal(app.sent.length, 2)
+  assert.equal(app.sent[1].type, 'typography')
+  assert.equal(app.sent[1].typography.lineHeight, 26)
+  await app.panel.dispose()
+  assert.equal(app.vscode.workspace.onDidChangeConfiguration.count(), 0)
 })
 
 test('unchanged selections avoid document reads until the source or preview changes', async t => {
@@ -215,16 +266,61 @@ test('save handles cancellation, validation, virtual URIs, and write errors', as
   assert.equal(app.sent.at(-1).type, 'saveFinished')
   await app.receive.fire({ type: 'save', buffer: 'invalid' })
   assert.equal(app.errors.length, 1)
-  const output = 'memfs:/code.png'
+  const output = uri('memfs:/code.png')
   app.vscode.window.showSaveDialog = async () => output
   await save()
   assert.deepEqual(app.writes, [{ uri: output, bytes: png }])
+  assert.equal(app.sent.at(-1).savedPath, 'memfs:/code.png')
   app.vscode.window.showSaveDialog = async options => {
-    assert.equal(options.defaultUri, output)
-    return output
+    assert.equal(options.defaultUri.toString(), 'memfs:/code-2.png')
+    return options.defaultUri
   }
   app.vscode.workspace.fs.writeFile = async () => { throw new Error('disk full') }
   await save()
   assert.match(app.errors.at(-1), /disk full/)
   assert.equal(app.sent.at(-1).type, 'saveFinished')
+  assert.equal(app.sent.at(-1).savedPath, undefined)
+  assert.equal(app.state.get('snapcode.lastImageUri'), 'memfs:/code.png')
+})
+
+test('retry after UNKNOWN open reuses the PNG and remembers only the successful location', async t => {
+  const app = fixture(t)
+  app.capture()
+  const defaults = []
+  const attempts = []
+  const { window, workspace } = app.vscode
+  window.showSaveDialog = async ({ defaultUri }) => {
+    defaults.push(defaultUri.fsPath)
+    return defaults.length === 1 ? uri('file:///Desktop/code.png') : uri('file:///Pictures/截图.png')
+  }
+  workspace.fs.writeFile = async (target, bytes) => {
+    attempts.push({ target: target.fsPath, bytes })
+    if (attempts.length === 1) throw new Error("UNKNOWN: unknown error, open '/Desktop/code.png'")
+  }
+  window.showErrorMessage = async (message, { modal, detail }, action) => {
+    assert.equal(app.state.size, 0)
+    assert.match(message, /Desktop\/code.png/)
+    assert.equal(modal, true)
+    assert.match(detail, /UNKNOWN/)
+    assert.equal(action, '另存为…')
+    return action
+  }
+  await app.receive.fire({ type: 'save', buffer: png.buffer })
+  assert.deepEqual(defaults, ['/project/code.png', '/Desktop/code-2.png'])
+  assert.deepEqual(attempts.map(a => a.target), ['/Desktop/code.png', '/Pictures/截图.png'])
+  assert.equal(attempts[0].bytes, attempts[1].bytes)
+  assert.equal(app.state.get('snapcode.lastImageUri'), uri('file:///Pictures/截图.png').toString())
+  assert.equal(app.sent.length, 1)
+  assert.equal(app.sent[0].savedPath, '/Pictures/截图.png')
+})
+
+test('failure to remember the location does not report a failed PNG write', async t => {
+  const app = fixture(t)
+  app.capture()
+  app.context.workspaceState.update = async () => { throw new Error('storage unavailable') }
+  app.vscode.window.showSaveDialog = async ({ defaultUri }) => defaultUri
+  await app.receive.fire({ type: 'save', buffer: png.buffer })
+  assert.equal(app.writes.length, 1)
+  assert.equal(app.sent.at(-1).savedPath, '/project/code.png')
+  assert.deepEqual(app.errors, [])
 })

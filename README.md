@@ -7,14 +7,15 @@ Turn selected code into a PNG with rounded corners, a soft shadow, and a transpa
 ## Capture code
 
 1. Select code in VS Code 1.74 or later. Right-click the selection and choose **Snapcode Pro: Capture Code**. You can also run the command from the Command Palette.
-2. Drag the editor divider to adjust wrapping. The preview shows the actual output dimensions. Selecting different code updates the same preview.
-3. Choose **Save PNG** and pick a file. The image is rendered at twice the preview resolution. The checkerboard and controls stay out of the PNG.
+2. Drag the editor divider to adjust wrapping. The lower-left label shows the preview size. Hover over it to see the PNG dimensions at twice that resolution.
+3. Click the round shutter below the preview to **Save PNG**. The code and window dots share one solid background. The checkerboard marks transparent areas and stays out of the PNG along with the size label and controls.
+4. The saved path appears below the shutter. If a write fails, choose **Save As…** to retry in another folder with the same image.
 
-中文界面中，选中代码后右键选择 **Snapcode Pro: 代码截图**，调整预览宽度，再点 **保存 PNG**。也可以直接在预览中粘贴代码。
+选中代码，右键选择 **Snapcode Pro: 代码截图**，调整预览宽度后点击下方的圆形快门。保存成功后，快门下方会显示文件路径。如果写入失败，点击 **另存为…** 可将同一张图保存到其他文件夹。
 
 ## Colors and layout
 
-- The preview uses your editor font and background. Automatic highlighting uses bundled [Highlight.js](https://highlightjs.org/) grammars and light or dark colors. Exact token colors can differ from your editor.
+- The preview uses your editor font, size, weight, line height, letter spacing, and background. Automatic highlighting uses bundled [Highlight.js](https://highlightjs.org/) grammars and light or dark colors. Exact token colors can differ from your editor.
 - To use VS Code's own colors, enable **Editor: Copy With Syntax Highlighting**, copy the selection and paste it into the preview. Snapcode Pro keeps supported colors and emphasis when the clipboard markup matches the text. Plain text also works.
 - Common indentation is removed using the editor's tab width. The primary selection is used when you have multiple cursors.
 - Snapcode Pro remembers the preview through VS Code's webview state and the last save location for each workspace. Close the preview to stop tracking selections.

@@ -1,6 +1,12 @@
 # Changelog
 
-### 2.0.0 | Unreleased
+### 2.0.1 | Unreleased
+
+- Restore the lower-left size label and round shutter below the image. Keep the solid code background and the transparency grid around it. Hover over the size to see the 2× PNG dimensions.
+- Match the editor's font, size, weight, line height and letter spacing. Update the automatic highlighting palettes for Dark 2026 and Light 2026.
+- Save local PNGs through a temporary file in the destination folder. Suggest an unused name, display the saved path and offer **Save As…** if writing fails.
+
+### 2.0.0
 
 - Introduce Snapcode Pro with a new extension ID and aperture icon.
 - Run **Snapcode Pro: Capture Code** from the editor context menu and reuse one preview.

@@ -2,7 +2,7 @@
   "name": "snapcode-pro",
   "displayName": "Snapcode Pro",
   "description": "Turn selected code into a syntax-highlighted PNG with a transparent background and a soft shadow.",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "repository": {
     "type": "git",
     "url": "https://github.com/Radiant303/snapcode.git"
@@ -30,7 +30,7 @@
   "activationEvents": [
     "onWebviewPanel:snapcode"
   ],
-  "main": "./dist/extension.js",
+  "main": "./dist/desktop.js",
   "browser": "./dist/extension.js",
   "capabilities": {
     "untrustedWorkspaces": { "supported": true },

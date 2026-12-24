@@ -1,69 +1,69 @@
 body {
   margin: 0;
-  padding: 0;
+  padding: 32px 20px 0;
   background-color: var(--vscode-editor-background, #1e1e1e);
   color: var(--vscode-foreground, #ccc);
   font: var(--vscode-font-size, 13px) var(--vscode-font-family, system-ui);
 }
 
-header {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--vscode-panel-border, #444);
-  background-color: var(--vscode-editor-background, #1e1e1e);
-}
-
-#size, #status {
-  font-size: 12px;
-  color: var(--vscode-descriptionForeground, inherit);
+/* The transparency grid and size readout belong to the preview only. */
+main {
+  position: relative;
+  background-image: repeating-conic-gradient(#8882 0% 25%, transparent 0% 50%);
+  background-size: 20px 20px;
+  overflow: auto;
 }
 
 #size {
-  font-variant-numeric: tabular-nums;
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  color: var(--vscode-descriptionForeground, #999);
+  font: 12px Helvetica, Arial, sans-serif;
+  letter-spacing: .1em;
 }
 
-#status {
+#save-container {
+  margin: 40px 0 60px;
   text-align: center;
-  margin: 16px;
 }
 
-#status.error {
-  color: var(--vscode-errorForeground, #f48771);
-}
-
-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border: 1px solid var(--vscode-contrastBorder, transparent);
-  border-radius: 4px;
-  font: inherit;
-  color: var(--vscode-button-foreground, white);
-  background-color: var(--vscode-button-background, #0078d4);
+#save {
+  display: block;
+  margin: 0 auto;
+  padding: 0;
+  width: 64px;
+  height: 64px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
   cursor: pointer;
 }
 
-button:hover:not(:disabled) {
-  background-color: var(--vscode-button-hoverBackground, #006cbe);
+#save:focus-visible { outline: 2px solid var(--vscode-focusBorder, #007acc); outline-offset: 4px; }
+#save:disabled { cursor: default; opacity: .55; }
+#save path { opacity: .5; }
+#save:enabled:is(:hover, :focus-visible) path { opacity: 1; }
+
+@media (prefers-reduced-motion: no-preference) {
+  #save:enabled:is(:hover, :focus-visible) :is(path, circle) {
+    animation: draw-shutter .65s ease-out;
+  }
+  @keyframes draw-shutter {
+    from { stroke-dasharray: 0 405; }
+    to { stroke-dasharray: 405 405; }
+  }
 }
 
-button:disabled { cursor: default; opacity: 0.5; }
-button:focus-visible { outline: 1px solid var(--vscode-focusBorder, currentColor); outline-offset: 2px; }
-
-main {
-  background-image: repeating-conic-gradient(#8882 0% 25%, #8881 0% 50%);
-  background-size: 20px 20px;
-  border-bottom: 1px solid var(--vscode-panel-border, #444);
-  overflow-x: auto;
+#status {
+  color: var(--vscode-descriptionForeground, inherit);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  margin: 16px 0 0;
 }
+
+#status:empty { display: none; }
+#status.error { color: var(--vscode-errorForeground, #f48771); }
 
 /* This subtree is shared by the preview and the transparent PNG. */
 #capture {
@@ -78,7 +78,6 @@ main {
   box-sizing: border-box;
   padding: 50px 16px 16px;
   margin: 0;
-  min-height: 5em;
   border-radius: 8px;
   box-shadow: 0 15px 30px rgba(0, 0, 0, .28);
   background-color: var(--vscode-editor-background, #282c34);
@@ -136,11 +135,35 @@ main {
   --literal: #0000ff;
 }
 
+/* VS Code's 2026 themes use different palettes from Dark+ and Light+. */
+[data-vscode-theme-id="Dark 2026"] #code {
+  --keyword: #ff7b72;
+  --string: #a5d6ff;
+  --comment: #8b949e;
+  --number: #79c0ff;
+  --function: #d2a8ff;
+  --variable: #ffa657;
+  --property: #c9d1d9;
+  --literal: #79c0ff;
+}
+
+[data-vscode-theme-id="Light 2026"] #code {
+  --keyword: #cf222e;
+  --string: #0a3069;
+  --comment: #6e7781;
+  --number: #0550ae;
+  --function: #8250df;
+  --variable: #953800;
+  --property: #1f2328;
+  --literal: #0550ae;
+}
+
 .hljs-keyword, .hljs-selector-tag, .hljs-meta { color: var(--keyword); }
 .hljs-string, .hljs-regexp, .hljs-deletion { color: var(--string); }
-.hljs-comment, .hljs-quote { color: var(--comment); font-style: italic; }
+.hljs-comment, .hljs-quote { color: var(--comment); }
 .hljs-number, .hljs-addition { color: var(--number); }
 .hljs-type, .hljs-title.class_, .hljs-built_in { color: var(--type); }
 .hljs-title, .hljs-section, .hljs-selector-class { color: var(--function); }
-.hljs-attr, .hljs-attribute, .hljs-property, .hljs-variable { color: var(--variable); }
-.hljs-literal, .hljs-name, .hljs-tag, .hljs-symbol { color: var(--literal); }
+.hljs-attr, .hljs-attribute, .hljs-variable { color: var(--variable); }
+.hljs-property { color: var(--property, var(--variable)); }
+.hljs-literal, .hljs-name, .hljs-tag, .hljs-symbol, .hljs-variable.language_ { color: var(--literal); }

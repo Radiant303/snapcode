@@ -1,5 +1,6 @@
 **
 !dist/extension.js
+!dist/desktop.js
 !dist/index.js
 !dist/highlight.LICENSE
 !icon-pro.png
