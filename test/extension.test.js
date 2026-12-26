@@ -54,7 +54,7 @@ function uri(value) {
 }
 
 // Exercise the packaged entry point against just the VS Code interfaces it uses.
-function fixture(t) {
+function fixture(t, writeClipboard) {
   const selection = event()
   const receive = event()
   const sent = []
@@ -134,7 +134,7 @@ function fixture(t) {
     extensionUri: 'extension', subscriptions: [],
     workspaceState: { get: key => state.get(key), update: (key, value) => state.set(key, value) }
   }
-  module.exports.activate(context)
+  module.exports.activate(context, undefined, writeClipboard)
   t.after(() => context.subscriptions.at(-1).dispose())
   return { capture, created: () => created, panel, sent, selection, receive, writes, errors, vscode, editor, context, state }
 }
@@ -229,8 +229,10 @@ test('unchanged selections avoid document reads until the source or preview chan
   app.capture()
   await app.receive.fire({ type: 'paste' })
   app.capture()
-  assert.equal(reads, 7)
-  assert.equal(app.sent.length, 7)
+  await app.receive.fire({ type: 'cut' })
+  app.capture()
+  assert.equal(reads, 8)
+  assert.equal(app.sent.length, 8)
 })
 
 test('only send the serialized preview when the webview has no local state', async t => {
@@ -255,6 +257,80 @@ test('a dropped webview message does not suppress retrying the same selection', 
   app.capture()
   assert.equal(app.sent.length, 1)
   assert.equal(app.sent[0].type, 'selection')
+})
+
+test('native clipboard sends the original PNG and acknowledges only completed writes', async t => {
+  const writes = []
+  const { promise, resolve } = Promise.withResolvers()
+  const app = fixture(t, async bytes => {
+    writes.push(bytes)
+    if (writes.length === 1) await promise
+  })
+  app.capture()
+  assert.match(app.panel.webview.html, /data-clipboard="png"/)
+  const copy = id => app.receive.fire({ type: 'copyPng', id, buffer: png.buffer })
+  const first = copy('first')
+  assert.deepEqual(writes, [png])
+  assert.equal(writes[0].buffer, png.buffer)
+  assert.equal(app.sent.length, 0)
+
+  await copy('concurrent')
+  assert.equal(writes.length, 1)
+  assert.equal(app.sent.length, 1)
+  assert.deepEqual({ ...app.sent[0] }, { type: 'clipboardResult', id: 'concurrent', ok: false })
+  resolve()
+  await first
+  assert.equal(app.sent.length, 2)
+  assert.deepEqual({ ...app.sent[1] }, { type: 'clipboardResult', id: 'first', ok: true })
+})
+
+test('native clipboard skips invalid and hidden requests, then recovers after a write failure', async t => {
+  let writes = 0
+  const app = fixture(t, async () => {
+    if (++writes === 1) throw new Error('Clipboard unavailable')
+  })
+  app.capture()
+  const copy = (id, buffer = png.buffer) => app.receive.fire({ type: 'copyPng', id, buffer })
+  await copy(null)
+  await copy('x'.repeat(65))
+  assert.equal(app.sent.length, 0)
+  await copy('invalid', png.buffer.slice(0, 8))
+  app.panel.visible = false
+  await copy('hidden')
+  assert.equal(writes, 0)
+  app.panel.visible = true
+  await copy('failed')
+  await copy('retry')
+  assert.equal(writes, 2)
+  assert.deepEqual(app.sent.map(message => ({ ...message })), [
+    { type: 'clipboardResult', id: 'invalid', ok: false },
+    { type: 'clipboardResult', id: 'hidden', ok: false },
+    { type: 'clipboardResult', id: 'failed', ok: false },
+    { type: 'clipboardResult', id: 'retry', ok: true }
+  ])
+})
+
+test('web host uses the browser clipboard and ignores native PNG requests', async t => {
+  const app = fixture(t)
+  app.capture()
+  assert.match(app.panel.webview.html, /data-clipboard="browser"/)
+  await app.receive.fire({ type: 'copyPng', id: 'web', buffer: png.buffer })
+  assert.equal(app.sent.length, 0)
+  assert.equal(app.writes.length, 0)
+})
+
+test('switching to bitmap compatibility disables native file writes immediately', async t => {
+  let writes = 0
+  const app = fixture(t, async () => { writes++ })
+  app.capture()
+  app.vscode.workspace.getConfiguration = () => ({ get: () => false })
+  await app.vscode.workspace.onDidChangeConfiguration.fire({
+    affectsConfiguration: key => key === 'snapcode.windowsCopyAsPngFile'
+  })
+  assert.deepEqual({ ...app.sent.at(-1) }, { type: 'clipboardMode', mode: 'browser' })
+  await app.receive.fire({ type: 'copyPng', id: 'late', buffer: png.buffer })
+  assert.equal(app.sent.at(-1).ok, false)
+  assert.equal(writes, 0)
 })
 
 test('save handles cancellation, validation, virtual URIs, and write errors', async t => {

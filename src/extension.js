@@ -11,11 +11,16 @@ const VIEW_TYPE = 'snapcode'
 /**
  * @param {vscode.ExtensionContext} context
  * @param {typeof vscode.workspace.fs.writeFile} [writeFile]
+ * @param {(bytes: Uint8Array) => Promise<void>} [writeClipboard]
  */
-function activate(context, writeFile = (uri, bytes) => vscode.workspace.fs.writeFile(uri, bytes)) {
+function activate(context, writeFile = (uri, bytes) => vscode.workspace.fs.writeFile(uri, bytes), writeClipboard) {
   const assets = vscode.Uri.joinPath(context.extensionUri, 'dist')
   const chinese = /^zh(-cn|-hans)?$/i.test(vscode.env.language)
   const options = { enableScripts: true, localResourceRoots: [assets] }
+  function clipboardMode() {
+    return writeClipboard && vscode.workspace.getConfiguration('snapcode').get('windowsCopyAsPngFile') !== false
+      ? 'png' : 'browser'
+  }
   /** @type {ReturnType<typeof attach> | undefined} */
   let current
 
@@ -30,6 +35,7 @@ function activate(context, writeFile = (uri, bytes) => vscode.workspace.fs.write
     let ready = false
     let disposed = false
     let saving = false
+    let copying = false
     let source = vscode.window.activeTextEditor?.document.uri
     let languageId = vscode.window.activeTextEditor?.document.languageId
     const state = initial && 'state' in initial ? initial.state : undefined
@@ -106,6 +112,24 @@ function activate(context, writeFile = (uri, bytes) => vscode.workspace.fs.write
       }
     }
 
+    async function copyPng({ id, buffer }) {
+      if (!writeClipboard || typeof id !== 'string' || id.length > 64) return
+      const bytes = pngBytes(buffer)
+      if (!bytes || copying || !panel.visible || clipboardMode() !== 'png') {
+        return send({ type: 'clipboardResult', id, ok: false })
+      }
+      copying = true
+      try {
+        await writeClipboard(bytes)
+        await send({ type: 'clipboardResult', id, ok: true })
+      } catch (error) {
+        console.warn('Snapcode Pro could not copy the original PNG', error)
+        await send({ type: 'clipboardResult', id, ok: false })
+      } finally {
+        copying = false
+      }
+    }
+
     webview.options = options
     listeners.push(
       webview.onDidReceiveMessage(message => {
@@ -117,11 +141,17 @@ function activate(context, writeFile = (uri, bytes) => vscode.workspace.fs.write
             return sendPreview(initialMessage?.type === 'restore' && message.restored ? undefined : initialMessage)
           }
           case 'paste':
-            last = undefined
             clearTimeout(timer)
+            last = undefined
+            break
+          case 'cut':
+            // Allow reopening the same selection after the preview was cleared.
+            last = undefined
             break
           case 'save':
             return save(message.buffer)
+          case 'copyPng':
+            return copyPng(message)
         }
       }),
       panel.onDidChangeViewState(() => {
@@ -132,6 +162,9 @@ function activate(context, writeFile = (uri, bytes) => vscode.workspace.fs.write
         }
       }),
       vscode.workspace.onDidChangeConfiguration(event => {
+        if (writeClipboard && event.affectsConfiguration('snapcode.windowsCopyAsPngFile')) {
+          void send({ type: 'clipboardMode', mode: clipboardMode() })
+        }
         if (!event.affectsConfiguration('editor')) return
         typography = undefined
         if (ready && panel.visible) void sendPreview()
@@ -152,6 +185,7 @@ function activate(context, writeFile = (uri, bytes) => vscode.workspace.fs.write
     )
     webview.html = template
       .replace('lang="en"', chinese ? 'lang="zh-CN"' : 'lang="en"')
+      .replace('{{clipboard}}', clipboardMode())
       .replace('{{cspSource}}', webview.cspSource)
       .replace('{{script}}', webview.asWebviewUri(vscode.Uri.joinPath(assets, 'index.js')).toString())
     return { panel, update }

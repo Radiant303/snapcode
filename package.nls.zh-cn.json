@@ -1,3 +1,4 @@
 {
-  "snapcode.capture": "Snapcode Pro: 代码截图"
+  "snapcode.capture": "Snapcode Pro: 代码截图",
+  "snapcode.windowsCopyAsPngFile": "在本地 Windows 上复制原始 PNG 和临时文件，保留透明背景。如果应用只支持位图，或不希望生成临时文件，请关闭此选项。"
 }

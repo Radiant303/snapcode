@@ -13,6 +13,22 @@ Turn selected code into a PNG with rounded corners, a soft shadow, and a transpa
 
 选中代码，右键选择 **Snapcode Pro: 代码截图**，调整预览宽度后点击下方的圆形快门。保存成功后，快门下方会显示文件路径。如果写入失败，点击 **另存为…** 可将同一张图保存到其他文件夹。
 
+## Copy an image
+
+Right-click inside the preview and choose **Copy** or **Cut**. With the preview focused, you can also press **Ctrl+C** or **Ctrl+X** (**⌘C** or **⌘X** on macOS). Both put the full 2× PNG on the clipboard. Cut clears the preview only after a successful copy. Your source code stays intact.
+
+Paste into an app that accepts images. If clipboard access is unavailable, use the shutter to save the PNG.
+
+在截图预览里右键选择 **复制** 或 **剪切**，也可以先点击预览，再按 **Ctrl+C** 或 **Ctrl+X**。两者都会复制整张 PNG，可直接粘贴到支持图片的应用中。剪切成功后只清空预览，不会删除编辑器里的代码。
+
+### Windows transparency
+
+On a local Windows desktop, Snapcode Pro uses Windows PowerShell to place the original PNG bytes and a matching file on the clipboard. This keeps the transparent margin and soft shadow when an app would otherwise paste a black background. Some apps display a file attachment. The temporary PNGs live in `%TEMP%\snapcode-pro-clipboard`. A successful copy or cut removes copies older than 24 hours.
+
+Turn off `snapcode.windowsCopyAsPngFile` for bitmap-only apps, if Windows PowerShell is unavailable, or to avoid temporary files. This uses the browser clipboard, as do remote workspaces, VS Code for the Web and other platforms.
+
+在本地 Windows 上，扩展会同时复制原始 PNG 数据和一份临时 PNG 文件，部分应用会显示为文件附件。临时文件位于 `%TEMP%\snapcode-pro-clipboard`，下次成功复制或剪切时会清理超过 24 小时的副本。如需兼容只接受位图的应用，或不希望生成临时文件，可关闭 `snapcode.windowsCopyAsPngFile`。
+
 ## Colors and layout
 
 - The preview uses your editor font, size, weight, line height, letter spacing, and background. Automatic highlighting uses bundled [Highlight.js](https://highlightjs.org/) grammars and light or dark colors. Exact token colors can differ from your editor.

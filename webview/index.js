@@ -32,10 +32,11 @@ hljs.registerAliases(['shellscript'], { languageName: 'bash' })
 hljs.registerAliases(['vue', 'svelte'], { languageName: 'xml' })
 
 let tabSize = 4
-let busy = false
+let operation = ''
+let revision = 0
 let hasCode = false
 let error = ''
-let saved = ''
+let notice = ''
 /** @type {{text: string, language?: string} | undefined} */
 let lastPlain
 
@@ -70,12 +71,12 @@ function updateSize() {
     size.textContent = label
     size.title = 'PNG ' + width + ' × ' + height + ' px'
   }
-  const disabled = busy || !valid || !hasCode
+  const disabled = !!operation || !valid || !hasCode
   if (save.disabled !== disabled) save.disabled = disabled
   const warning = error || (!valid && (chinese ? '图片过大，请减少选中行数或调整预览宽度。'
     : 'Image too large. Select fewer lines or resize the preview.'))
   status.classList.toggle('error', !!warning)
-  const message = warning || (busy ? (chinese ? '正在保存…' : 'Saving…') : saved)
+  const message = warning || notice
   if (status.textContent !== message) status.textContent = message
 }
 
@@ -85,8 +86,10 @@ function warn(message) {
 }
 
 function clearPreview(message) {
+  revision++
   hasCode = false
-  saved = ''
+  notice = ''
+  snippet.style.backgroundColor = ''
   lastPlain = undefined
   code.replaceChildren()
   vscode.setState(null)
@@ -108,7 +111,8 @@ function render(state, source = 'new') {
   // Different editor ranges may produce the same text after removing indentation.
   if (hasCode && !error && !colors && lastPlain?.text === text &&
       lastPlain.language === language && tabSize === nextTabSize) return
-  saved = ''
+  revision++
+  notice = ''
   error = ''
   tabSize = nextTabSize
   snippet.style.tabSize = String(tabSize)
@@ -139,24 +143,114 @@ function restore(state, local = false) {
 document.addEventListener('paste', event => {
   if (!event.clipboardData) return
   event.preventDefault()
-  vscode.postMessage({ type: 'paste' })
   const text = event.clipboardData.getData('text/plain')
   if (text.length > MAX_CHARS) return tooLarge()
   const parsed = readPaste(text, event.clipboardData.getData('text/html'), tabSize)
+  // An image-only paste can also include HTML with just an <img>.
+  if (!text && !parsed.text.trim()) return
+  vscode.postMessage({ type: 'paste' })
   render({ ...parsed, tabSize })
+})
+
+async function previewPng(original) {
+  await document.fonts.ready
+  if (original !== revision) throw new Error(chinese ? '预览已更改。' : 'Preview changed.')
+  return capturePng(capture)
+}
+
+// File-based clipboard writes complete in the local desktop extension host.
+// A fresh request id prevents a delayed response from clearing a new preview.
+/** @param {ArrayBuffer} buffer */
+function copyOriginalPng(buffer) {
+  return new Promise((resolve, reject) => {
+    const id = crypto.randomUUID()
+    function finish(ok) {
+      clearTimeout(timer)
+      window.removeEventListener('message', receive)
+      if (ok) resolve(undefined)
+      else reject(new Error(chinese ? 'Windows 剪贴板写入失败。' : 'Windows clipboard write failed.'))
+    }
+    function receive({ data }) {
+      if (data?.type === 'clipboardResult' && data.id === id) finish(data.ok === true)
+    }
+    const timer = setTimeout(() => finish(false), 15000)
+    window.addEventListener('message', receive)
+    vscode.postMessage({ type: 'copyPng', id, buffer })
+  })
+}
+
+/** @param {'copy' | 'cut'} action */
+async function copyImage(action) {
+  if (save.disabled) return
+  const cut = action === 'cut'
+  const original = revision
+  operation = action
+  error = ''
+  notice = chinese ? '正在复制图片…' : 'Copying image…'
+  updateSize()
+  try {
+    if (document.body.dataset.clipboard === 'png') {
+      const png = await previewPng(original)
+      await copyOriginalPng(await png.arrayBuffer())
+    } else {
+      if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+        throw new Error(chinese ? '当前环境不支持复制图片。' : 'Image clipboard unavailable.')
+      }
+      // Let browsers start the write while the user gesture is still active.
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': previewPng(original) })])
+    }
+    // A different selection or paste may have arrived during the write.
+    if (revision !== original) return
+    if (cut) {
+      clearPreview('')
+      vscode.postMessage({ type: 'cut' })
+    }
+    notice = cut ? (chinese ? '图片已剪切到剪贴板。' : 'Image cut to clipboard.')
+      : (chinese ? '图片已复制到剪贴板。' : 'Image copied to clipboard.')
+  } catch (cause) {
+    if (revision !== original) return
+    notice = ''
+    error = (chinese ? '无法复制图片，请重试或保存 PNG。' : 'Could not copy the image. Retry or save the PNG. ') +
+      (cause instanceof Error ? cause.message : String(cause))
+  } finally {
+    operation = ''
+    updateSize()
+  }
+}
+
+// The native menu dispatches clipboard events, even without a text selection.
+for (const action of /** @type {const} */ (['copy', 'cut'])) {
+  document.addEventListener(action, event => {
+    if (!hasCode) return
+    event.preventDefault()
+    void copyImage(action)
+  })
+}
+
+// Handle shortcuts locally. VS Code can miss the round trip through the host
+// just after focus moves from the editor. Do not also forward the same key.
+document.addEventListener('keydown', event => {
+  if (!hasCode || event.defaultPrevented || event.altKey || event.shiftKey ||
+      event.ctrlKey === event.metaKey) return
+  const key = event.key.toLowerCase()
+  if (key !== 'c' && key !== 'x') return
+  event.preventDefault()
+  event.stopPropagation()
+  if (!event.repeat) void copyImage(key === 'x' ? 'cut' : 'copy')
 })
 
 save.addEventListener('click', async () => {
   if (save.disabled) return
-  busy = true
+  operation = 'save'
   error = ''
-  saved = ''
+  notice = chinese ? '正在保存…' : 'Saving…'
   updateSize()
   try {
-    const buffer = await capturePng(capture)
-    vscode.postMessage({ type: 'save', buffer })
+    const png = await previewPng(revision)
+    vscode.postMessage({ type: 'save', buffer: await png.arrayBuffer() })
   } catch (cause) {
-    busy = false
+    operation = ''
+    notice = ''
     warn((chinese ? '无法生成 PNG。' : 'Could not create the PNG. ') +
       (cause instanceof Error ? cause.message : String(cause)))
   }
@@ -165,6 +259,9 @@ save.addEventListener('click', async () => {
 window.addEventListener('message', ({ data }) => {
   if (data?.typography) applyTypography(data.typography)
   switch (data?.type) {
+    case 'clipboardMode':
+      document.body.dataset.clipboard = data.mode
+      break
     case 'selection':
       render({ ...data, text: dedent(data.text, data.tabSize, data.prefix) })
       break
@@ -175,8 +272,9 @@ window.addEventListener('message', ({ data }) => {
       if (!hasCode) restore(data.state)
       break
     case 'saveFinished':
-      busy = false
-      saved = data.savedPath ? (chinese ? '已保存到 ' : 'Saved to ') + data.savedPath : ''
+      if (operation !== 'save') break
+      operation = ''
+      notice = data.savedPath ? (chinese ? '已保存到 ' : 'Saved to ') + data.savedPath : ''
       updateSize()
       break
   }

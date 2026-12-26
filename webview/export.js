@@ -33,8 +33,8 @@ function snapshot(node, width, height) {
     <foreignObject width="100%" height="100%">${markup}</foreignObject></svg>`
 }
 
+/** @returns {Promise<Blob>} */
 async function capturePng(node) {
-  await document.fonts.ready
   const { width, height, valid } = dimensions(node)
   if (!valid) throw new Error('Image too large. Select fewer lines or resize the preview.')
   const image = new Image()
@@ -52,7 +52,7 @@ async function capturePng(node) {
     const blob = await new Promise((resolve, reject) => {
       canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG encoding failed.')), 'image/png')
     })
-    return await blob.arrayBuffer()
+    return blob
   } finally {
     canvas.width = canvas.height = 0
   }

@@ -1,6 +1,16 @@
 # Changelog
 
-### 2.0.1 | Unreleased
+### 2.0.3 | Unreleased
+
+- Preserve transparency on Windows by putting the original PNG and a matching temporary file on the clipboard. This avoids a black background when a paste target prefers an opaque bitmap.
+- Turn off `snapcode.windowsCopyAsPngFile` to use the browser clipboard without temporary files.
+
+### 2.0.2
+
+- Copy the full PNG using the preview's Copy and Cut commands or their keyboard shortcuts. Cut clears only the preview after the clipboard write succeeds.
+- Keep the preview intact when clipboard access fails or an image is pasted without code.
+
+### 2.0.1
 
 - Restore the lower-left size label and round shutter below the image. Keep the solid code background and the transparency grid around it. Hover over the size to see the 2× PNG dimensions.
 - Match the editor's font, size, weight, line height and letter spacing. Update the automatic highlighting palettes for Dark 2026 and Light 2026.

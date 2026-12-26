@@ -1,3 +1,4 @@
 {
-  "snapcode.capture": "Snapcode Pro: Capture Code"
+  "snapcode.capture": "Snapcode Pro: Capture Code",
+  "snapcode.windowsCopyAsPngFile": "On local Windows, copy the original PNG and a temporary file to preserve transparency. Turn off for apps that require a bitmap or to avoid temporary files."
 }

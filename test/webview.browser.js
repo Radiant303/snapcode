@@ -9,6 +9,150 @@ const { chromium } = require('playwright-core')
 const { openPreview, origin, pageHtml } = require('./browser')
 const screenshotDir = process.env.SNAPCODE_ARTIFACTS
 
+test('Windows sends the save bytes to the host and waits for its clipboard confirmation', async t => {
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome' })
+  t.after(() => browser.close())
+  const { page, errors } = await openPreview(browser)
+  const source = '// 两个数组的交集\nconst ids = [1, 2, 3]'
+  const code = page.locator('#code')
+  const status = page.locator('#status')
+  const send = data => page.evaluate(data => window.dispatchEvent(new MessageEvent('message', { data })), data)
+  await page.evaluate(() => {
+    document.body.dataset.clipboard = 'png'
+    Object.defineProperty(navigator, 'clipboard', { value: undefined })
+  })
+  await send({ type: 'selection', text: source, language: 'typescript' })
+  await page.locator('#save').click()
+  await page.waitForFunction(() => window.lastMessage.type === 'save')
+  await page.evaluate(() => { window.savedPng = window.lastMessage.buffer })
+  await send({ type: 'saveFinished' })
+
+  async function request(type) {
+    await page.evaluate(type => {
+      window.lastMessage = {}
+      document.dispatchEvent(new ClipboardEvent(type, { cancelable: true }))
+    }, type)
+    await page.waitForFunction(() => window.lastMessage.type === 'copyPng')
+    const result = await page.evaluate(() => {
+      const saved = new Uint8Array(window.savedPng)
+      const { id, buffer } = window.lastMessage
+      const data = new Uint8Array(buffer)
+      return { id, same: saved.length === data.length && data.every((n, i) => n === saved[i]) }
+    })
+    assert.ok(result.same)
+    assert.ok(result.id)
+    return result.id
+  }
+
+  const id = await request('copy')
+  await send({ type: 'clipboardResult', id, ok: true })
+  await status.filter({ hasText: 'Image copied' }).waitFor()
+  assert.equal(await code.textContent(), source)
+  const cutId = await request('cut')
+  await send({ type: 'clipboardResult', id, ok: true })
+  assert.equal(await code.textContent(), source)
+  assert.ok(await page.locator('#save').isDisabled())
+  await send({ type: 'clipboardResult', id: cutId, ok: false })
+  await status.filter({ hasText: 'Windows clipboard write failed' }).waitFor()
+  assert.equal(await code.textContent(), source)
+  await send({ type: 'clipboardResult', id: await request('cut'), ok: true })
+  await status.filter({ hasText: 'Image cut' }).waitFor()
+  assert.equal(await code.textContent(), '')
+  assert.deepEqual(errors, [])
+})
+
+test('copy and cut export the full PNG and only clear a successfully cut preview', async t => {
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome' })
+  t.after(() => browser.close())
+  const { page, errors } = await openPreview(browser)
+  // Use real ClipboardItems and PNG encoding without replacing the system clipboard in CI.
+  await page.evaluate(() => {
+    window.writes = []
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      async write([item]) {
+        const image = await item.getType('image/png')
+        window.writes.push(image)
+        if (window.deny) throw new DOMException('Permission denied', 'NotAllowedError')
+        if (window.hold) await new Promise(resolve => { window.release = resolve })
+      }
+    } })
+  })
+  const code = page.locator('#code')
+  const button = page.locator('#save')
+  const status = page.locator('#status')
+  const source = '// 交集\nconst both = [2, 4]'
+  const select = text => page.evaluate(text => window.dispatchEvent(new MessageEvent('message', {
+    data: { type: 'selection', text, language: 'typescript' }
+  })), text)
+  const menu = type => page.evaluate(type => document.dispatchEvent(new ClipboardEvent(type, {
+    bubbles: true, cancelable: true
+  })), type)
+
+  await menu('copy')
+  assert.equal(await page.evaluate(() => window.writes.length), 0)
+  await select(source)
+  await button.click()
+  await page.waitForFunction(() => window.lastMessage.type === 'save')
+  await page.evaluate(() => window.dispatchEvent(new MessageEvent('message', { data: { type: 'saveFinished' } })))
+  assert.equal(await menu('copy'), false)
+  await status.filter({ hasText: 'Image copied' }).waitFor()
+  const identical = await page.evaluate(async () => {
+    const [image] = window.writes
+    const a = new Uint8Array(await image.arrayBuffer())
+    const b = new Uint8Array(window.lastMessage.buffer)
+    return image.type === 'image/png' && a.length === b.length && a.every((value, i) => value === b[i])
+  })
+  assert.ok(identical)
+  await page.evaluate(() => {
+    const clipboardData = new DataTransfer()
+    clipboardData.items.add(new File(window.writes, 'image.png', { type: 'image/png' }))
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData }))
+    clipboardData.setData('text/html', '<img src="data:image/png;base64,">')
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData }))
+    window.deny = true
+  })
+  assert.equal(await code.textContent(), source)
+  await menu('cut')
+  await status.filter({ hasText: 'Permission denied' }).waitFor()
+  assert.equal(await code.textContent(), source)
+  assert.ok(await button.isEnabled())
+  assert.equal(await page.evaluate(() => window.lastMessage.type), 'save')
+
+  // Changing snippets before fonts are ready must not copy the newer code.
+  await page.evaluate(() => {
+    window.deny = false
+    const ready = new Promise(resolve => { window.fontsReady = resolve })
+    Object.defineProperty(document.fonts, 'ready', { configurable: true, value: ready })
+  })
+  await menu('cut')
+  await select('const changed = true')
+  await page.evaluate(() => { delete document.fonts.ready; window.fontsReady() })
+  await page.waitForFunction(() => !document.querySelector('#save').disabled)
+  assert.equal(await page.evaluate(() => window.writes.length), 2)
+  assert.equal(await code.textContent(), 'const changed = true')
+
+  // A slow clipboard write must not clear a newer selection or run twice.
+  await page.evaluate(() => { window.hold = true })
+  await page.keyboard.press('Control+x')
+  await page.waitForFunction(() => window.release !== undefined)
+  await menu('cut')
+  await select('const newer = true')
+  await page.evaluate(() => { window.release(); window.hold = false })
+  assert.equal(await code.textContent(), 'const newer = true')
+  assert.equal(await page.evaluate(() => window.writes.length), 3)
+  assert.ok(await button.isEnabled())
+  await page.keyboard.press('Control+c')
+  await status.filter({ hasText: 'Image copied' }).waitFor()
+  assert.equal(await code.textContent(), 'const newer = true')
+  await menu('cut')
+  await status.filter({ hasText: 'Image cut' }).waitFor()
+  assert.equal(await page.evaluate(() => window.lastMessage.type), 'cut')
+  assert.equal(await page.evaluate(() => JSON.parse(sessionStorage.getItem('state'))), null)
+  assert.equal(await code.textContent(), '')
+  assert.ok(await button.isDisabled())
+  assert.deepEqual(errors, [])
+})
+
 test('webview loads, highlights, restores, and exports a transparent 2× PNG', async t => {
   const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome' })
   t.after(() => browser.close())

@@ -2,7 +2,7 @@
   "name": "snapcode-pro",
   "displayName": "Snapcode Pro",
   "description": "Turn selected code into a syntax-highlighted PNG with a transparent background and a soft shadow.",
-  "version": "2.0.1",
+  "version": "2.0.3",
   "repository": {
     "type": "git",
     "url": "https://github.com/Radiant303/snapcode.git"
@@ -37,6 +37,17 @@
     "virtualWorkspaces": { "supported": true }
   },
   "contributes": {
+    "configuration": {
+      "title": "Snapcode Pro",
+      "properties": {
+        "snapcode.windowsCopyAsPngFile": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": true,
+          "description": "%snapcode.windowsCopyAsPngFile%"
+        }
+      }
+    },
     "commands": [
       {
         "command": "snapcode.activate",
